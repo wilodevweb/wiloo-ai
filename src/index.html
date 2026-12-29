@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ollama Chat</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- En-tête distinctif -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="wiloo-mini hidden" id="wiloo-mini" title="Wiloo"></div>
+        <div class="endpoint-block">
+        <button type="button" class="endpoint-btn" id="endpoint-settings-btn" title="Paramètres de connexion Ollama (Ctrl+,)">
+          <span class="endpoint-host" id="endpoint-host">127.0.0.1</span><span class="endpoint-port" id="endpoint-port">:11434</span>
+        </button>
+        <div class="endpoint-sub">
+          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+          <button type="button" class="model-trigger" id="model-trigger" title="Changer de modèle">
+            <span id="model-label">Connexion…</span>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+          <span class="sub-phrase" id="sub-phrase">tourne sur ta machine</span>
+        </div>
+
+        <!-- Menu déroulant des modèles -->
+        <div class="model-popover hidden" id="model-popover" role="listbox" aria-label="Modèles Ollama">
+          <div class="model-popover-head">
+            <span>Modèles disponibles</span>
+            <button type="button" class="popover-icon-btn" id="refresh-models-btn" title="Actualiser la liste" aria-label="Actualiser les modèles">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <path d="M21 3v6h-6" />
+              </svg>
+            </button>
+          </div>
+          <div class="model-list" id="model-list"></div>
+          <div class="model-popover-foot">
+            <span class="ram-status" id="ram-status">0 Mo en RAM</span>
+            <button type="button" class="popover-text-btn hidden" id="unload-btn">Libérer</button>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Actions principales">
+        <button type="button" class="text-action" id="history-btn" title="Historique des conversations (Ctrl+K)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 8v4l2 2" />
+            <path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5" />
+          </svg>
+          <span>Historique</span>
+        </button>
+        <button type="button" class="text-action" id="new-chat-btn" title="Nouveau chat (Ctrl+N)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>Nouveau chat</span>
+        </button>
+        <button type="button" class="icon-action" id="settings-btn" title="Paramètres (Ctrl+,)" aria-label="Paramètres">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Bannière hors ligne -->
+    <div class="offline-banner hidden" id="offline-banner">
+      <span id="offline-message">Ollama est inaccessible. Vérifie qu'il est bien démarré.</span>
+      <button type="button" class="btn-outline small" id="retry-btn">Réessayer</button>
+    </div>
+
+    <!-- Fil de conversation -->
+    <main class="messages-viewport" id="messages-viewport">
+      <div class="messages-inner" id="messages-container"></div>
+
+      <div class="empty-state" id="empty-state">
+        <div class="wiloo-hero" id="wiloo-hero" title="Clique sur Wiloo !"></div>
+        <div class="empty-endpoint" id="empty-status">Prêt en local</div>
+        <p class="empty-hint">Pose une question pour démarrer une discussion sur ta machine.</p>
+        <div class="starter-list">
+          <button type="button" class="starter-chip" data-prompt="C'est quoi un masque /26 ?">C'est quoi un masque /26 ?</button>
+          <button type="button" class="starter-chip" data-prompt="Explique l'ownership en Rust en 5 lignes.">Explique l'ownership en Rust en 5 lignes</button>
+          <button type="button" class="starter-chip" data-prompt="Écris un script PowerShell simple pour sauvegarder un dossier.">Script PowerShell de sauvegarde</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Barre de saisie ronde + bouton rond séparé -->
+    <footer class="composer-area">
+      <form class="composer-row" id="composer-form">
+        <div class="composer-pill" id="composer-pill">
+          <textarea
+            id="prompt-input"
+            rows="1"
+            placeholder="Écris ton message"
+            autofocus
+          ></textarea>
+        </div>
+        <button type="submit" class="send-circle" id="send-btn" title="Envoyer" aria-label="Envoyer" disabled>
+          <svg class="icon-send" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5" />
+            <path d="m6 11 6-6 6 6" />
+          </svg>
+          <svg class="icon-stop hidden" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+        </button>
+      </form>
+    </footer>
+  </div>
+
+  <!-- Tiroir Historique -->
+  <div class="drawer-backdrop hidden" id="history-backdrop"></div>
+  <aside class="history-drawer hidden" id="history-drawer" aria-label="Historique des conversations">
+    <div class="drawer-head">
+      <h2>Historique</h2>
+      <button type="button" class="icon-action" id="close-history-btn" aria-label="Fermer l'historique">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-search">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
+      <input type="text" id="search-input" placeholder="Rechercher une conversation…" autocomplete="off" spellcheck="false" />
+    </div>
+
+    <div class="conversation-list" id="conversation-list"></div>
+
+    <div class="drawer-foot">
+      <button type="button" class="btn-solid full" id="drawer-new-chat-btn">Nouveau chat</button>
+    </div>
+  </aside>
+
+  <!-- Modale Paramètres -->
+  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="settings-title">Paramètres</h2>
+        <button type="button" class="icon-action" id="close-settings-btn" aria-label="Fermer">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="field">
+          <label for="setting-url">Adresse du serveur Ollama</label>
+          <div class="field-inline">
+            <input type="text" id="setting-url" placeholder="http://127.0.0.1:11434" spellcheck="false" />
+            <button type="button" class="btn-outline" id="test-url-btn">Tester</button>
+          </div>
+          <span class="field-hint" id="test-url-result"></span>
+        </div>
+
+        <div class="field">
+          <label for="setting-system">Prompt système</label>
+          <textarea id="setting-system" rows="4" placeholder="Instructions permanentes envoyées au modèle…"></textarea>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="setting-temp">Température : <strong id="temp-value">0.70</strong></label>
+            <input type="range" id="setting-temp" min="0" max="2" step="0.05" value="0.7" />
+          </div>
+          <div class="field">
+            <label for="setting-top-p">Top-P : <strong id="top-p-value">0.90</strong></label>
+            <input type="range" id="setting-top-p" min="0.05" max="1" step="0.05" value="0.9" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="setting-ctx">Contexte (num_ctx)</label>
+            <select id="setting-ctx">
+              <option value="2048">2 048 tokens</option>
+              <option value="4096">4 096 tokens</option>
+              <option value="8192">8 192 tokens</option>
+              <option value="16384">16 384 tokens</option>
+              <option value="32768">32 768 tokens</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setting-idle">Mise en veille RAM</label>
+            <select id="setting-idle">
+              <option value="1">Après 1 min</option>
+              <option value="2">Après 2 min</option>
+              <option value="3">Après 3 min</option>
+              <option value="5">Après 5 min</option>
+              <option value="10">Après 10 min</option>
+              <option value="0">Jamais</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-checks">
+          <label class="check-row">
+            <input type="checkbox" id="setting-autostart" />
+            <span>Démarrer Ollama automatiquement au lancement</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="setting-unload-exit" />
+            <span>Libérer la RAM à la fermeture de la fenêtre</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button type="button" class="btn-outline" id="cancel-settings-btn">Annuler</button>
+        <button type="button" class="btn-solid" id="save-settings-btn">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="wiloo-3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
