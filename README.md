@@ -1,8 +1,20 @@
 # Wiloo AI (`ollama-chat`)
 
+<p align="center">
+  <img src="docs/wiloo-avatar.png" alt="Wiloo — Avatar 3D interactif" width="220" />
+</p>
+
 Une application de bureau **ultra-légère, rapide et 100 % locale** pour discuter avec vos modèles IA **[Ollama](https://ollama.com)**, construite avec **Tauri v2**, **Rust**, **HTML/CSS/JavaScript vanilla** et un avatar 3D interactif (**Three.js**).
 
 Aucune donnée ne quitte votre machine : vos conversations, vos paramètres et les modèles restent entièrement en local.
+
+---
+
+## Aperçu
+
+| Écran d'accueil (avatar 3D Wiloo) | Vue conversation (Markdown & coloration syntaxique) |
+| :---: | :---: |
+| <img src="docs/screenshot-home.png" alt="Écran d'accueil de Wiloo AI" width="320" /> | <img src="docs/screenshot-chat.png" alt="Conversation dans Wiloo AI" width="320" /> |
 
 ---
 
@@ -152,6 +164,10 @@ wiloo-ai/
 ├── CONTRIBUTING.md
 ├── LICENSE
 ├── README.md
+├── docs/                       # Captures d'écran et aperçu de l'avatar 3D
+│   ├── wiloo-avatar.png
+│   ├── screenshot-home.png
+│   └── screenshot-chat.png
 ├── src/                        # Frontend (HTML / CSS / JS vanilla)
 │   ├── index.html              # Structure de l'interface
 │   ├── styles.css              # Thème clair & mise en page
