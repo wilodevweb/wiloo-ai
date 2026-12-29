@@ -243,19 +243,26 @@
       obj(geo, verre, tete, 0, 0, 0, false);
     })();
 
-    // Oreilles / écouteurs
-    for (const s of [-1, 1]) {
-      tube(0.3, 0.3, 0.24, acier, tete, s * 1.02, 0, 0).rotation.z = Math.PI / 2;
-      tube(0.22, 0.22, 0.3, metal, tete, s * 1.05, 0, 0).rotation.z = Math.PI / 2;
-      anneau(0.13, 0.024, cyan, tete, s * 1.21, 0, 0, Math.PI * 2, false).rotation.y =
-        Math.PI / 2;
-    }
-
-    // Antenne
-    tube(0.06, 0.11, 0.08, acier, tete, 0, 0.99, 0);
-    tube(0.025, 0.04, 0.44, acier, tete, 0, 1.2, 0);
-    const bip = boule(0.1, rouge, tete, 0, 1.45, 0, false);
+    // Antenne articulée (pivot à la base du crâne pour un rebond naturel)
+    const antGrp = new T.Group();
+    antGrp.position.set(0, 0.99, 0);
+    tete.add(antGrp);
+    tube(0.06, 0.11, 0.08, acier, antGrp, 0, 0, 0);
+    tube(0.025, 0.04, 0.44, acier, antGrp, 0, 0.21, 0);
+    const bip = boule(0.1, rouge, antGrp, 0, 0.46, 0, false);
     const bipL = lueur(0xff4d72, 0.56, bip, true);
+
+    // Oreilles / écouteurs (groupes pour micro-mouvements expressifs)
+    const oreilles = [-1, 1].map((s) => {
+      const g = new T.Group();
+      g.position.set(s * 1.02, 0, 0);
+      tete.add(g);
+      tube(0.3, 0.3, 0.24, acier, g, 0, 0, 0).rotation.z = Math.PI / 2;
+      tube(0.22, 0.22, 0.3, metal, g, s * 0.03, 0, 0).rotation.z = Math.PI / 2;
+      const ring = anneau(0.13, 0.024, cyan, g, s * 0.19, 0, 0, Math.PI * 2, false);
+      ring.rotation.y = Math.PI / 2;
+      return { g, ring, s };
+    });
 
     // Cœur pour l'expression "Amour"
     const heartShape = new T.Shape();
@@ -359,6 +366,37 @@
     coeur.scale.z = 0.35;
     lueur(0x2fd8ff, 0.52, coeur, true);
 
+    // Bras / mains flottantes articulées (style minimaliste fidèle au corps métallique)
+    const bras = [-1, 1].map((s) => {
+      const shoulder = new T.Group();
+      shoulder.position.set(s * 0.86, -1.46, 0.06);
+      corps.add(shoulder);
+
+      const palm = new T.Group();
+      shoulder.add(palm);
+
+      // Avant-bras / moufle en capsule arrondie
+      const pod = boule(1, metal, palm, 0, -0.22, 0);
+      pod.scale.set(0.15, 0.34, 0.145);
+
+      // Bague d'articulation supérieure
+      const cuff = anneau(0.125, 0.024, acier, palm, 0, 0.02, 0, Math.PI * 2, true);
+      cuff.rotation.x = Math.PI / 2;
+
+      // Petit coussinet lumineux sur la face avant de la main (toujours visible)
+      const pad = boule(0.068, cyan, palm, 0, -0.27, 0.132, false);
+      pad.scale.set(0.85, 0.95, 0.42);
+      const padGlow = lueur(0x2fd8ff, 0.24, pad, false);
+      padGlow.material.opacity = 0.42;
+
+      // Pouce discret sur le côté intérieur
+      const thumb = boule(0.062, metal, palm, -s * 0.135, -0.14, 0.045);
+      thumb.scale.set(0.82, 1.32, 0.82);
+      thumb.rotation.z = s * 0.45;
+
+      return { shoulder, palm, pad, padGlow, s };
+    });
+
     // Ombre flottante douce pour fond clair
     const sol = obj(
       new T.PlaneGeometry(30, 30),
@@ -407,10 +445,41 @@
     let mood = "sleepy";
     let burstMood = null;
     let burstUntil = -1;
+    let burstStart = -1;
     let mode = "hero"; // "hero" | "mini"
     let offlineMode = false;
     let mountedEl = null;
     let running = false;
+
+    // État dynamique pour des transitions fluides et inertie secondaire
+    let lastHeadRX = 0;
+    let lastHeadRY = 0;
+    let lastRobotY = 0;
+    let headRX = 0;
+    let headRY = 0;
+    let headRZ = 0;
+    let headZ = 0;
+    let robotRotY = 0;
+    let robotRotZ = 0;
+    let robotScaleX = 1;
+    let robotScaleY = 1;
+    let robotScaleZ = 1;
+    let antRX = 0;
+    let antRZ = 0;
+    let antVRX = 0;
+    let antVRZ = 0;
+    let blinkNextAt = 2.4;
+    let blinkState = 0;
+    let doubleBlinkPending = false;
+    let idleGestureAt = 6.5;
+    let idleGestureKind = null;
+    let idleGestureUntil = -1;
+    const clickCycle = ["happy", "wink", "love", "curious", "surprised"];
+    let clickIdx = 0;
+
+    function damp(cur, target, speed, dt) {
+      return cur + (target - cur) * (1 - Math.exp(-speed * dt));
+    }
 
     function updateCamera() {
       if (!mountedEl) return;
@@ -428,7 +497,7 @@
         cam.lookAt(0, 0.08, 0);
         sol.visible = false;
       } else {
-        cam.position.set(0, -0.25, 9.6 * Math.max(1, 0.85 / cam.aspect));
+        cam.position.set(0, -0.25, 9.8 * Math.max(1, 0.85 / cam.aspect));
         cam.lookAt(0, -0.68, 0);
         sol.visible = true;
       }
@@ -448,13 +517,17 @@
 
     rd.domElement.addEventListener("click", (e) => {
       e.stopPropagation();
-      triggerBurst("happy", 1.35);
+      const next = clickCycle[clickIdx % clickCycle.length];
+      clickIdx += 1;
+      triggerBurst(next, next === "happy" ? 1.85 : 1.55);
     });
 
-    function triggerBurst(nextMood = "happy", durationSec = 1.4) {
+    function triggerBurst(nextMood = "happy", durationSec = 1.6) {
       if (!VALID_MOODS.has(nextMood)) return;
+      const now = clock.getElapsedTime();
       burstMood = nextMood;
-      burstUntil = clock.getElapsedTime() + durationSec;
+      burstStart = now;
+      burstUntil = now + durationSec;
     }
 
     function setMood(nextMood) {
@@ -484,55 +557,161 @@
 
     function frame() {
       if (!running) return;
+      const dt = Math.min(clock.getDelta() || 0.016, 0.05);
       const t = clock.getElapsedTime();
       const a = calm ? 0 : t;
       const inBurst = t < burstUntil && burstMood;
-      const activeMood = inBurst ? burstMood : mood;
+
+      // Micro-gestes spontanés en mode repos (neutral, mode hero)
+      let idleMood = null;
+      if (!inBurst && mood === "neutral" && mode === "hero" && !calm && !offlineMode) {
+        if (t < idleGestureUntil && idleGestureKind) {
+          idleMood = idleGestureKind;
+        } else if (t > idleGestureAt) {
+          const choices = ["wave", "peek", "curious_tilt"];
+          idleGestureKind = choices[Math.floor(Math.random() * choices.length)];
+          idleGestureUntil = t + (idleGestureKind === "wave" ? 1.7 : 2.1);
+          idleGestureAt = t + 7.5 + Math.random() * 5.0;
+          idleMood = idleGestureKind;
+        }
+      }
+
+      const activeMood = inBurst
+        ? burstMood
+        : idleMood === "curious_tilt"
+          ? "curious"
+          : mood;
 
       const isHappy = activeMood === "happy";
+      const isWaving = isHappy || idleMood === "wave";
       const isCurious = activeMood === "curious";
       const isWink = activeMood === "wink";
       const isSurprised = activeMood === "surprised";
       const isLove = activeMood === "love";
       const isSleepy = activeMood === "sleepy";
 
-      x += (mx - x) * 0.08;
-      y += (my - y) * 0.08;
+      // Suivi regard fluide (avec léger coup d'œil lors du micro-geste "peek")
+      const peekOffset = idleMood === "peek" ? Math.sin((idleGestureUntil - t) * 2.2) * 0.55 : 0;
+      x = damp(x, mx + peekOffset, 5.5, dt);
+      y = damp(y, my, 5.5, dt);
 
-      const jumpPhase = inBurst && burstMood === "happy" ? burstUntil - t : 0;
-      const saut =
-        mode === "hero" && jumpPhase > 0 && !calm
-          ? Math.abs(Math.sin(jumpPhase * 7)) * 0.34
-          : 0;
-      const levFreq = isSleepy ? 1.1 : isHappy ? 2.8 : 2.0;
-      const levAmp = mode === "mini" ? 0.03 : isSleepy ? 0.05 : isSurprised ? 0.03 : 0.085;
-      robot.position.y = saut + Math.sin(a * levFreq) * levAmp;
-      robot.rotation.y = x * (isSleepy ? 0.06 : 0.14);
-      robot.rotation.z = -x * 0.03 + (isLove ? Math.sin(a * 2.2) * 0.05 : 0);
+      // Saut / rebond joyeux + squash & stretch
+      const jumpLeft = inBurst && burstMood === "happy" ? burstUntil - t : 0;
+      const jumpAge = inBurst ? t - burstStart : 99;
+      let saut = 0;
+      let targetSX = 1;
+      let targetSY = 1;
+      let targetSZ = 1;
 
-      let headRX = y * 0.22;
-      let headRY = x * 0.42;
-      let headRZ = -x * 0.04;
-      let headZ = 0;
-      if (isCurious) {
-        headRZ -= 0.16;
-        headRX -= 0.05;
-      } else if (isWink) {
-        headRZ += 0.09;
-      } else if (isSurprised) {
-        headRX -= 0.14;
-        headZ = -0.07;
-      } else if (isLove) {
-        headRZ += Math.sin(a * 2.4) * 0.07;
-        headRX -= 0.04;
-      } else if (isSleepy) {
-        headRX += 0.16 + Math.sin(a * 1.1) * 0.04;
-        headRY *= 0.42;
-        headRZ += 0.04;
+      if (mode === "hero" && !calm) {
+        if (jumpLeft > 0) {
+          const wave = Math.sin(jumpAge * 7.2);
+          saut = Math.abs(wave) * 0.3;
+          const stretch = Math.abs(wave) * 0.065;
+          targetSY = 1 + stretch;
+          targetSX = targetSZ = 1 - stretch * 0.55;
+        } else if (isSurprised && jumpAge < 0.55) {
+          const pop = Math.sin(Math.min(1, jumpAge / 0.35) * Math.PI);
+          saut = pop * 0.24;
+          targetSY = 1 + pop * 0.09;
+          targetSX = targetSZ = 1 - pop * 0.05;
+        } else if (isLove) {
+          const pulse = Math.sin(a * 5.2) * 0.025;
+          targetSY = 1 + pulse;
+          targetSX = targetSZ = 1 - pulse * 0.5;
+        }
       }
-      tete.rotation.set(headRX, headRY, headRZ);
-      tete.position.set(0, Math.sin(a * levFreq + 0.5) * 0.02, headZ);
 
+      const levFreq = isSleepy ? 1.05 : isHappy ? 2.6 : 1.9;
+      const levAmp = mode === "mini" ? 0.028 : isSleepy ? 0.048 : isSurprised ? 0.032 : 0.085;
+      const nextRobotY = saut + Math.sin(a * levFreq) * levAmp;
+      const bodyVelY = (nextRobotY - lastRobotY) / Math.max(dt, 0.008);
+      lastRobotY = nextRobotY;
+      robot.position.y = nextRobotY;
+
+      robotScaleX = damp(robotScaleX, targetSX, 12, dt);
+      robotScaleY = damp(robotScaleY, targetSY, 12, dt);
+      robotScaleZ = damp(robotScaleZ, targetSZ, 12, dt);
+      robot.scale.set(robotScaleX, robotScaleY, robotScaleZ);
+
+      const targetRobotRY = x * (isSleepy ? 0.06 : 0.16) + (isWaving ? Math.sin(a * 3.1) * 0.08 : 0);
+      const targetRobotRZ =
+        -x * 0.035 +
+        (isLove ? Math.sin(a * 2.5) * 0.065 : 0) +
+        (isWaving ? -0.055 + Math.sin(a * 3.1) * 0.035 : 0) +
+        (isCurious ? -0.04 : 0);
+      robotRotY = damp(robotRotY, targetRobotRY, 5.5, dt);
+      robotRotZ = damp(robotRotZ, targetRobotRZ, 5.5, dt);
+      robot.rotation.y = robotRotY;
+      robot.rotation.z = robotRotZ;
+
+      // Orientation fluide de la tête (avec légère anticipation / hochement)
+      let tHeadRX = y * 0.22 + Math.sin(a * levFreq - 0.6) * 0.025;
+      let tHeadRY = x * 0.42;
+      let tHeadRZ = -x * 0.04;
+      let tHeadZ = 0;
+
+      if (isCurious) {
+        tHeadRZ -= 0.2 + Math.sin(a * 1.9) * 0.04;
+        tHeadRX -= 0.05;
+        tHeadRY += 0.14;
+      } else if (isWink) {
+        tHeadRZ += 0.12;
+        tHeadRX -= 0.03;
+      } else if (isSurprised) {
+        tHeadRX -= 0.16;
+        tHeadZ = -0.09;
+      } else if (isLove) {
+        tHeadRZ += Math.sin(a * 2.5) * 0.09;
+        tHeadRX -= 0.06;
+      } else if (isHappy) {
+        tHeadRX += Math.sin(a * 5.2) * 0.045 - 0.04;
+        tHeadRZ += Math.sin(a * 3.1) * 0.06;
+      } else if (isSleepy) {
+        tHeadRX += 0.18 + Math.sin(a * 1.05) * 0.055;
+        tHeadRY *= 0.38;
+        tHeadRZ += 0.055 + Math.sin(a * 0.7) * 0.03;
+      }
+
+      const headSpeed = isSurprised ? 14 : isSleepy ? 3.5 : 8.5;
+      headRX = damp(headRX, tHeadRX, headSpeed, dt);
+      headRY = damp(headRY, tHeadRY, headSpeed, dt);
+      headRZ = damp(headRZ, tHeadRZ, headSpeed, dt);
+      headZ = damp(headZ, tHeadZ, headSpeed, dt);
+      tete.rotation.set(headRX, headRY, headRZ);
+      tete.position.set(0, Math.sin(a * levFreq + 0.5) * 0.022, headZ);
+
+      // Physique ressort pour l'antenne (inertie secondaire)
+      const headVelRX = (headRX - lastHeadRX) / Math.max(dt, 0.008);
+      const headVelRY = (headRY - lastHeadRY) / Math.max(dt, 0.008);
+      lastHeadRX = headRX;
+      lastHeadRY = headRY;
+      const targetAntRX = calm ? 0 : Math.max(-0.35, Math.min(0.35, -headVelRX * 0.16 + bodyVelY * 0.09));
+      const targetAntRZ = calm ? 0 : Math.max(-0.35, Math.min(0.35, headVelRY * 0.14 - headRZ * 0.35));
+      antVRX += (targetAntRX - antRX) * 65 * dt;
+      antVRZ += (targetAntRZ - antRZ) * 65 * dt;
+      antVRX *= Math.exp(-6.5 * dt);
+      antVRZ *= Math.exp(-6.5 * dt);
+      antRX += antVRX * dt;
+      antRZ += antVRZ * dt;
+      antGrp.rotation.set(antRX, 0, antRZ);
+
+      // Micro-frétillement des oreilles selon l'émotion
+      for (const ear of oreilles) {
+        const wig = calm
+          ? 0
+          : isHappy
+            ? Math.sin(a * 9 + ear.s) * 0.045
+            : isSurprised
+              ? 0.06
+              : isCurious && ear.s > 0
+                ? 0.04 + Math.sin(a * 3.4) * 0.025
+                : 0;
+        ear.g.position.x = damp(ear.g.position.x, ear.s * (1.02 + Math.max(0, wig)), 10, dt);
+        ear.g.rotation.z = damp(ear.g.rotation.z, ear.s * wig * 1.4, 10, dt);
+      }
+
+      // Couleurs LED / cœur / antenne
       const targetLed = isLove ? cRose : isSleepy ? cSleep : cCyan;
       const targetGlow = isLove ? cRoseGlow : isSleepy ? cSleep : cCyanGlow;
       coeur.material.color.lerp(targetLed, 0.12);
@@ -542,6 +721,109 @@
         : isLove || isHappy
           ? 0.72 + 0.15 * Math.sin(a * 6)
           : 0.6;
+
+      // Gestes expressifs des mains flottantes
+      // Convention Three.js : bout de la main en (0, -1, 0).
+      // Après rotation Z : direction = (sin rz, -cos rz, 0).
+      //   - Vers le bas-extérieur : rz = +s * 0.25
+      //   - Vers le haut-extérieur : rz = +s * 2.45
+      //   - Vers le haut-intérieur : rz = -s * 2.55
+      for (const arm of bras) {
+        const s = arm.s; // -1 = gauche de l'écran, +1 = droite de l'écran
+        const breath = Math.sin(a * levFreq - 0.8 + s * 0.5) * 0.055;
+        let tx = s * 0.84;
+        let ty = -1.5 + breath;
+        let tz = 0.08;
+        let rx = Math.sin(a * levFreq * 0.5) * 0.06 - 0.08;
+        let ry = 0;
+        let rz = s * (0.22 + Math.sin(a * levFreq) * 0.045);
+        let handScale = mode === "mini" ? 0.55 : 1;
+
+        if (isWaving) {
+          if (s > 0) {
+            // Bras droit franchement levé vers le haut qui salue
+            tx = 1.06;
+            ty = -1.16 + Math.sin(a * 3.8) * 0.04;
+            tz = 0.28;
+            rx = -0.18;
+            ry = 0.0;
+            rz = 2.66 + (calm ? 0.08 : Math.sin(a * 9.5) * 0.26);
+          } else {
+            // Bras gauche qui équilibre joyeusement vers l'extérieur-bas
+            tx = -0.9;
+            ty = -1.44 + breath;
+            tz = 0.14;
+            rx = -0.16;
+            rz = -0.48 + Math.sin(a * 6.0) * 0.08;
+          }
+        } else if (isCurious) {
+          if (s > 0) {
+            // Main droite levée vers l'intérieur près du menton (pose de réflexion)
+            tx = 0.58;
+            ty = -1.42 + Math.sin(a * 1.9) * 0.03;
+            tz = 0.58;
+            rx = -0.25;
+            ry = -0.2;
+            rz = -2.62 + Math.sin(a * 2.2) * 0.06;
+          } else {
+            // Main gauche légèrement ouverte
+            tx = -0.88;
+            ty = -1.5 + breath;
+            tz = 0.14;
+            rx = -0.14;
+            rz = -0.34;
+          }
+        } else if (isLove) {
+          // Deux mains ramenées vers l'intérieur près du cœur avec battement doux
+          const hug = Math.sin(a * 5.2) * 0.035;
+          tx = s * (0.64 - hug * 0.4);
+          ty = -1.86 + hug;
+          tz = 0.54;
+          rx = -0.15;
+          ry = -s * 0.22;
+          rz = -s * (2.52 + hug * 1.2);
+        } else if (isSurprised) {
+          // Deux mains jetées vers le haut-extérieur en sursaut
+          tx = s * 1.06;
+          ty = -1.28 + Math.sin(a * 9.0) * 0.025;
+          tz = 0.26;
+          rx = -0.18;
+          rz = s * 2.32;
+        } else if (isWink) {
+          if (s > 0) {
+            // Petit geste "cool / salut" complice levé vers l'oreille
+            tx = 1.04;
+            ty = -1.24 + Math.sin(a * 3.0) * 0.03;
+            tz = 0.3;
+            rx = -0.2;
+            rz = 2.48 + (calm ? 0 : Math.sin(a * 6.5) * 0.12);
+          } else {
+            tx = -0.84;
+            ty = -1.52 + breath;
+            rz = -0.18;
+          }
+        } else if (isSleepy) {
+          // Bras bas et relâchés
+          tx = s * 0.8;
+          ty = -1.64 + breath * 0.6;
+          tz = 0.02;
+          rx = 0.08;
+          rz = s * 0.08;
+        }
+
+        const armSpeed = isSurprised ? 14 : isWaving ? 11 : isSleepy ? 3.5 : 8;
+        arm.shoulder.position.x = damp(arm.shoulder.position.x, tx, armSpeed, dt);
+        arm.shoulder.position.y = damp(arm.shoulder.position.y, ty, armSpeed, dt);
+        arm.shoulder.position.z = damp(arm.shoulder.position.z, tz, armSpeed, dt);
+        arm.shoulder.rotation.x = damp(arm.shoulder.rotation.x, rx, armSpeed, dt);
+        arm.shoulder.rotation.y = damp(arm.shoulder.rotation.y, ry, armSpeed, dt);
+        arm.shoulder.rotation.z = damp(arm.shoulder.rotation.z, rz, armSpeed, dt);
+        arm.shoulder.scale.setScalar(damp(arm.shoulder.scale.x, handScale, 10, dt));
+
+        arm.pad.material.color.lerp(targetLed, 0.12);
+        arm.padGlow.material.color.lerp(targetGlow, 0.12);
+        arm.padGlow.material.opacity = isSleepy ? 0.18 : isLove || isWaving ? 0.62 : 0.38;
+      }
 
       const targetAnt = offlineMode
         ? cAntRed
@@ -555,8 +837,25 @@
       bip.material.color.lerp(targetAnt, 0.12);
       bipL.material.color.lerp(targetAnt, 0.12);
 
-      const clinPeriod = isSleepy ? 2.6 : 4.0;
-      const clin = a % clinPeriod > clinPeriod - 0.16 ? 0.12 : 1;
+      // Clignement organique (intervalles variés + double clignement occasionnel)
+      if (!calm) {
+        if (t >= blinkNextAt) {
+          blinkState = 1;
+          if (doubleBlinkPending) {
+            doubleBlinkPending = false;
+            blinkNextAt = t + (isSleepy ? 2.4 : 3.2 + Math.random() * 2.8);
+          } else if (Math.random() < 0.22 && !isSleepy) {
+            doubleBlinkPending = true;
+            blinkNextAt = t + 0.28;
+          } else {
+            blinkNextAt = t + (isSleepy ? 2.1 + Math.random() * 1.1 : 2.8 + Math.random() * 3.0);
+          }
+        }
+        blinkState = Math.max(0, blinkState - dt * 6.5);
+      } else {
+        blinkState = 0;
+      }
+      const clin = blinkState > 0.25 ? 0.12 : 1;
 
       tete.updateMatrixWorld();
       for (const e of yeux) {

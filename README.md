@@ -16,6 +16,10 @@ Aucune donnée ne quitte votre machine : vos conversations, vos paramètres et l
 | :---: | :---: |
 | <img src="docs/screenshot-home.png" alt="Écran d'accueil de Wiloo AI" width="320" /> | <img src="docs/screenshot-chat.png" alt="Conversation dans Wiloo AI" width="320" /> |
 
+<p align="center">
+  <img src="docs/wiloo-gestures.png" alt="Gestes et expressions de Wiloo : joyeux, curieux, surpris, amour" width="760" />
+</p>
+
 ---
 
 ## À quoi ça sert ?
@@ -32,7 +36,7 @@ Ollama permet de faire tourner des modèles de langage (LLM) sur son propre ordi
 ## Fonctionnalités
 
 - **Streaming temps réel** des réponses via `/api/chat`, bouton **Stop** et métriques de vitesse (tokens/s, nombre de tokens, durée).
-- **Avatar 3D interactif "Wiloo"** (`Three.js`) avec 7 humeurs (`neutral`, `happy`, `curious`, `wink`, `surprised`, `love`, `sleepy`) et prise en charge de `prefers-reduced-motion`.
+- **Avatar 3D interactif "Wiloo"** (`Three.js`) avec 7 humeurs (`neutral`, `happy`, `curious`, `wink`, `surprised`, `love`, `sleepy`), **mains flottantes articulées** (salut, pose de réflexion, surprise, câlin près du cœur), **antenne à physique ressort**, micro-gestes spontanés au repos, cycle d'expressions au clic, clignements organiques (dont double clignement) et prise en charge de `prefers-reduced-motion`.
 - **Démarrage automatique d'Ollama** (`ollama serve` sans fenêtre console sur Windows) lorsqu'une URL locale est configurée (`localhost`, `127.0.0.1`, `::1`, `0.0.0.0`).
 - **Gestion intelligente de la RAM** :
   - Préchargement du modèle sélectionné.
@@ -166,6 +170,7 @@ wiloo-ai/
 ├── README.md
 ├── docs/                       # Captures d'écran et aperçu de l'avatar 3D
 │   ├── wiloo-avatar.png
+│   ├── wiloo-gestures.png
 │   ├── screenshot-home.png
 │   └── screenshot-chat.png
 ├── src/                        # Frontend (HTML / CSS / JS vanilla)
