@@ -36,8 +36,6 @@
     rd.outputEncoding = T.sRGBEncoding;
     rd.toneMapping = T.ACESFilmicToneMapping;
     rd.toneMappingExposure = 1.04;
-    rd.shadowMap.enabled = true;
-    rd.shadowMap.type = T.PCFSoftShadowMap;
     rd.domElement.className = "wiloo-canvas";
     rd.domElement.setAttribute("aria-label", "Wiloo, ton assistant IA 3D");
 
@@ -281,6 +279,7 @@
     heartGeo.center();
 
     // Yeux multi-expressions
+    const sleepMat = lum(0x4f9db8);
     const yeux = [-1, 1].map((s) => {
       const g = new T.Group();
       tete.add(g);
@@ -290,16 +289,18 @@
       glint.scale.set(1, 1, 0.35);
       const j = anneau(0.115, 0.026, cyan, g, 0, -0.025, 0.01, Math.PI, false);
       j.visible = false;
+      // Yeux fermés paisibles en sommeil (arc doux courbé vers le bas)
+      const sleepArc = anneau(0.105, 0.021, sleepMat, g, 0, 0.015, 0.012, Math.PI, false);
+      sleepArc.rotation.z = Math.PI;
+      sleepArc.visible = false;
       const hEye = obj(heartGeo, rose, g, 0, 0, 0.012, false);
       hEye.visible = false;
-      const lid = obj(new T.BoxGeometry(0.28, 0.16, 0.06), verre, g, 0, 0.11, 0.02, false);
-      lid.visible = false;
       const brow = obj(new T.BoxGeometry(0.18, 0.026, 0.02), cyan, g, 0, 0.21, 0.015, false);
       brow.visible = false;
       const glow = lueur(0x2fd8ff, 0.48, g, false);
       const blush = lueur(0xff5f94, 0.34, tete, false);
       blush.material.opacity = 0;
-      return { g, o, glint, j, hEye, lid, brow, glow, blush, s };
+      return { g, o, glint, j, sleepArc, hEye, brow, glow, blush, s };
     });
 
     function surface(m, ax, ay, r = 1.026) {
@@ -397,33 +398,30 @@
       return { shoulder, palm, pad, padGlow, s };
     });
 
-    // Ombre flottante douce pour fond clair
-    const sol = obj(
-      new T.PlaneGeometry(30, 30),
-      new T.ShadowMaterial({ opacity: 0.2 }),
-      sc,
-      0,
-      -3.18,
-      0,
-      false
-    );
+    // Ombre floue centrée juste en dessous du robot
+    const shadowTex = toile(256, (g, n) => {
+      const c = n / 2;
+      const d = g.createRadialGradient(c, c, 0, c, c, c);
+      d.addColorStop(0, "rgba(30, 41, 59, 0.34)");
+      d.addColorStop(0.4, "rgba(30, 41, 59, 0.16)");
+      d.addColorStop(0.72, "rgba(30, 41, 59, 0.04)");
+      d.addColorStop(1, "rgba(30, 41, 59, 0)");
+      g.fillStyle = d;
+      g.fillRect(0, 0, n, n);
+    });
+    const solMat = new T.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.9,
+    });
+    const sol = obj(new T.PlaneGeometry(2.6, 2.0), solMat, sc, 0, -3.14, 0, false);
     sol.rotation.x = -Math.PI / 2;
-    sol.receiveShadow = true;
 
     // Éclairage 3 points
     sc.add(new T.HemisphereLight(0xf3f7ff, 0x3b4252, 0.72));
     const cle = new T.DirectionalLight(0xffffff, 1.35);
     cle.position.set(-3, 6, 5);
-    cle.castShadow = true;
-    cle.shadow.mapSize.set(512, 512);
-    cle.shadow.radius = 4;
-    cle.shadow.bias = -0.0006;
-    cle.shadow.camera.left = -3.2;
-    cle.shadow.camera.right = 3.2;
-    cle.shadow.camera.top = 3.2;
-    cle.shadow.camera.bottom = -3.2;
-    cle.shadow.camera.near = 1;
-    cle.shadow.camera.far = 16;
     sc.add(cle);
     const contre = new T.DirectionalLight(0x7ca3ff, 0.95);
     contre.position.set(5, 2, -4);
@@ -628,6 +626,13 @@
       const bodyVelY = (nextRobotY - lastRobotY) / Math.max(dt, 0.008);
       lastRobotY = nextRobotY;
       robot.position.y = nextRobotY;
+
+      // Ombre floue respirante : plus petite et douce quand le robot monte
+      if (sol.visible) {
+        const hFactor = Math.max(0.68, Math.min(1.08, 1 - nextRobotY * 0.42));
+        sol.scale.set(hFactor, hFactor * 0.92, 1);
+        solMat.opacity = Math.max(0.42, Math.min(0.95, 0.88 - nextRobotY * 0.45));
+      }
 
       robotScaleX = damp(robotScaleX, targetSX, 12, dt);
       robotScaleY = damp(robotScaleY, targetSY, 12, dt);
@@ -870,12 +875,13 @@
 
         const showArc = isHappy || (isWink && e.s > 0);
         const showHeart = isLove;
-        const showOpen = !showArc && !showHeart;
+        const showSleep = isSleepy;
+        const showOpen = !showArc && !showHeart && !showSleep;
 
         e.o.visible = showOpen;
         e.j.visible = showArc;
+        e.sleepArc.visible = showSleep;
         e.hEye.visible = showHeart;
-        e.lid.visible = isSleepy;
         e.brow.visible = isCurious;
 
         if (showOpen) {
@@ -887,12 +893,9 @@
           } else if (isCurious) {
             sx = e.s > 0 ? 0.125 : 0.095;
             sy = e.s > 0 ? 0.16 : 0.115;
-          } else if (isSleepy) {
-            sx = 0.11;
-            sy = 0.095;
           }
           e.o.scale.set(sx, sy * clin, 0.032);
-          e.glint.visible = clin > 0.5 && !isSleepy;
+          e.glint.visible = clin > 0.5;
           e.glint.position.set(isSurprised ? -0.04 : -0.035, isSurprised ? 0.06 : 0.048, 0.034);
           e.glint.scale.setScalar(isSurprised ? 1.25 : 1);
           e.glint.scale.z = 0.35;
@@ -900,6 +903,12 @@
           e.glint.visible = false;
         }
 
+        if (showSleep) {
+          // Légère respiration des paupières fermées
+          const sBreath = 1 + Math.sin(a * 1.1) * 0.05;
+          e.sleepArc.scale.set(sBreath, 0.85, 1);
+          e.sleepArc.position.y = 0.015 + Math.sin(a * 1.1) * 0.008;
+        }
         if (showHeart) {
           const hs = 1.08 + Math.sin(a * 6) * 0.09;
           e.hEye.scale.set(hs, hs, 1);
@@ -908,12 +917,9 @@
           e.brow.position.y = e.s > 0 ? 0.22 : 0.165;
           e.brow.rotation.z = e.s > 0 ? -0.18 : 0.12;
         }
-        if (isSleepy) {
-          e.lid.position.y = 0.085 + Math.sin(a * 1.1) * 0.015;
-        }
 
         e.glow.material.color.lerp(targetGlow, 0.1);
-        e.glow.material.opacity = isSleepy ? 0.24 : isLove ? 0.62 : 0.48;
+        e.glow.material.opacity = isSleepy ? 0.16 : isLove ? 0.62 : 0.48;
       }
 
       surface(boucheGrp, isWink ? 0.02 : 0, isSurprised ? -0.26 : -0.25, 1.022);
